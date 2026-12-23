@@ -1,11 +1,10 @@
 # A 14B model that closes chip timing
-*Rewriting synthesizable, formally verified Verilog*
 
 Jag Maddipatla (Github @Jag-M)
 
 Team lead: @Jag-M
 
-## Summary
+## Summary (tldr)
 
 Ministral 3 14B is a small model that can effortlessly be run unquantized (native FP16/BF16) on one GPU. After post-training with Halo, it takes a Verilog
 circuit that violates design timing and rewrites it into one that is faster. Every accepted rewrite

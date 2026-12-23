@@ -1,251 +1,259 @@
-<p align="center">
-    <img src="/logo.png" height="100" alt="Halo logo: a white ring on black">
-    <h3 align="center">Halo Competition</h3>
-</p>
+# A 14B model that closes chip timing
 
-<p align="center">
-  Dec 1–10 · $400k in prizes ($250k in cash) · $5M in compute and API credits
-</p>
+Ministral 3 14B post-trained with [Halo](https://github.com/whitecircle/halo) to write synthesizable, formally
+verified Verilog.
 
-<p align="center">
-  <a href="https://whitecircle.com/halo/competition/terms.md"><strong>Terms</strong></a> ·
-  <a href="https://whitecircle.com/halo/docs"><strong>Halo docs</strong></a> ·
-  <a href="https://pypi.org/project/whitehalo/"><strong>PyPI (<code>whitehalo</code>)</strong></a> ·
-  <a href="examples/"><strong>Examples</strong></a>
-</p>
+[Writeup](https://huggingface.co/spaces/JagMaddipatla/rtl-timing-writeup) · [Results and demo](https://huggingface.co/spaces/JagMaddipatla/rtl-timing-closure) · [Model](https://huggingface.co/JagMaddipatla/ministral3-14b-rtl-timing) · [Dataset](https://huggingface.co/datasets/JagMaddipatla/rtl-timing-bench)
 
-<br/>
+## Summary (tldr)
 
-The `competition` branch of [Halo](https://github.com/whitecircle/halo) is where every Halo Competition participant starts. It is Halo 1.3.0 plus the `competition/` folder: the setup script, the submission manifest and a one-page description of your submission.
+Ministral 3 14B is a small model that can effortlessly be run unquantized (native FP16/BF16) on one GPU. After post-training with Halo, it takes a Verilog
+circuit that violates design timing and rewrites it into one that is faster. Every accepted rewrite
+synthesizes to real gates and is formally proven to behave exactly like the original circuit. Before training, it
+managed that on 13.4% of circuits it had never seen. After training this jumped to 88.9%. Furthermore, 89.7% was achieved on 299 more chip designs
+that I held back until the end. Given a clock target that the original circuit misses by 10%, the post-trained Ministral's rewrite
+meets that target 87% of the time.
 
-The [Competition Terms](https://whitecircle.com/halo/competition/terms.md) are the rules that bind.
-
-## Dates
-
-| When | What |
-|---|---|
-| Dec 1 | The competition opens |
-| Dec 10, 11:59 PM CET (10:59 PM UTC) | Cutoff. Your final code must be in your public fork before this time |
-| Dec 11–17 | We rerun and judge every submission |
-| Dec 18 | Winners are announced |
-
-You do not have to be around for all ten days. What counts is that your final code is in your public fork, and runs, before the cutoff.
-
-## Changes since Dec 1
-
-The branch can gain commits while the competition runs. Each line names a change to what you do, with the time of its commit in UTC:
-
-- Dec 1, 10:02: the reference benchmarks landed, with [Measuring an optimization](#measuring-an-optimization).
-- Dec 1, 12:29: the reference benchmarks are optional. The judges use them, and a change no row shows is measured with a benchmark of your own, described in sections 2 and 3 of the manifest.
-- Dec 1, 14:06: the App copies up to 50 branches of a repository, not 20, and the public fork no longer has a Dec 8 date. It has to exist, with the App on it, before the cutoff.
-- Dec 1, 14:27: four fixes to the reference benchmarks landed. To measure with them, merge the branch's tip and move `base_commit` to it, as [Measuring an optimization](#measuring-an-optimization) says.
-- Dec 1, 14:38: the writeup goes on your HuggingFace Space or on Lovable.
-- Dec 1, 18:35: the setup script checks the GitHub CLI's sign-in for the `workflow` scope and asks to add it before it creates anything, since GitHub refuses to push Halo's workflow files without it. If your setup stopped at step 3 with a push refused for that scope, download the script again and run it in the same folder with the same options, and it reuses what the first run made.
-- Dec 2, 06:27: Halo trains Meta's models. Muse Glimmer 30B trains under FSDP2, TP2, CP2 and PP, with recipes for SFT, DPO, KTO, SMPO, reward, classification and GRPO, and takes image rows. Muse Spark Open trains LoRA on its text attention at EP8 on one 8× B300 node, for SFT and offline GRPO. Their pages: [Muse Glimmer](agent-docs/models/muse-glimmer.md), [Muse Spark](agent-docs/models/muse-spark.md). On Inkling and Inkling 2, a model message's thinking and tool calls now train with its answer ([Collators](agent-docs/data/collators.md#eos-pad-and-the-response-template)). To build on these, merge the branch's tip and move `base_commit` to it.
-- Dec 2, 07:57: a fix for `Triton >= 3.4.0 and < 3.7.1 on Hopper GPUs produces incorrect results for gated chunk_bwd_dqkwg`, which stopped Qwen3.5, Qwen3.6, Qwen3-Next, Qwen3.8-Flash-Next and Ring-mini-linear-2.0 at the first backward on H100 and H200. Halo now runs that one kernel in PyTorch there ([Qwen3.5](agent-docs/models/qwen3_5.md#linear-attention-qwen3_5moegateddeltanet)). Merge the branch's tip to get it; the image stays as it is.
-- Dec 2, 08:37: the reference benchmarks check more. The clocks of the CPU rows now include loading the tokenizer and the sample, each launch gets its own data root and its own copy of the sample, and a head fails when its measured launches run over four times faster than its warm-up or use more CPU time than the row's pinned CPUs allow. Any file under the kit's directory counts as the kit. The loss checks no longer fail identical code at 1,024 tokens: on the rows where it was measured, identical code now fails them in under 1 run in 100. Muse Glimmer 30B and Muse Spark Open have rows, listed under [Measuring an optimization](#measuring-an-optimization). To measure with them, merge the branch's tip and move `base_commit` to it.
-- Dec 2, 09:19: the setup script works on a clone that has no local `main`, such as one made with `git clone -b competition`, and it stops before changing anything on a partial or shallow clone, printing the commands that make it a full one. If your setup stopped at step 3 with `src refspec main does not match any` or `could not fetch` an object `from promisor remote`, download the script again and run it in the same folder with the same options.
-- Dec 2, 13:55: the reference benchmarks check more. Each side runs its own copy of the kit, and a head gets no credit for work moved out of the measured clock into its imports or its config parse, or for files written into the interpreter's directories. On the CPU rows a launch may leave no process running, and a process it double-forks away still counts toward its CPU seconds. A training row's result block also prints what each optimizer step ran over and the step-1 gradient norm, which no check judges. To measure with them, merge the branch's tip and move `base_commit` to it.
-- Dec 2, 14:01: Muse Spark Open also trains from its 4-bit NVFP4 release, which fits four B300s at EP4. With `frozen_quantized_experts: true` the run keeps the packed experts frozen and trains LoRA on the text attention; the recipe is `examples/sft/muse_spark/muse-spark-open-nvfp4-ep4-lora.yaml`, and [Muse Spark](agent-docs/models/muse-spark.md#nvfp4-release) has the measured numbers. A lazy load whose plan is larger than a GPU's memory now stops before it loads any weight. To build on these, merge the branch's tip and move `base_commit` to it.
-
-## Set up
-
-You need `git`. The script installs the GitHub CLI if it is missing, signs you in, and asks before it creates anything:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/whitecircle/halo/competition/competition/setup.sh -o setup.sh
-bash setup.sh
-```
-
-It gives you:
-
-- a **private copy**, `<you>/halo-private`, where you work. Only you, your teammates and the competition's GitHub App can see it;
-- a local clone of it on a branch `work` that starts from `competition`. The script writes `base_commit` into `competition/submission.yaml` and does not commit it: commit it with your first change;
-- a **public fork**, `<you>/halo`, which is how you hand in your final code. You can skip it at first and run the script again later. You need it, with the GitHub App on it, for the final submission.
-
-Then the script opens the install page of the `halo-competition` GitHub App. Keep "Only select repositories" and tick only your private copy and, if you created it, your public fork. The App is how your work is recorded, so leave it installed until the results are out.
-
-The script is safe to run again. On a team, only the team lead runs it. The lead commits the filled `base_commit`, pushes `work` and adds the teammates as collaborators on the private copy. Once `work` is pushed, each teammate clones that branch with `git clone -b work https://github.com/<lead>/halo-private` and adds Halo as a remote with `git remote add halo https://github.com/whitecircle/halo.git`, without running the script. A plain clone lands on `main`, which has no `competition/` folder. Everyone who commits to the private copy after `base_commit` counts as a member of the team.
-
-## Run Halo
-
-Halo needs NVIDIA Hopper (H100, H200) or Blackwell (B200, B300, RTX PRO 6000) GPUs on an x86_64 Linux machine, so it does not run on a laptop. On an RTX PRO 6000 (`RTX 6000 PRO` in the manifest), add `--attn_implementation=sdpa` after the `--` of a launch: the auto-selected FlashAttention-4 does not run on it. Expert parallelism does not run there either, because DeepEP needs NVLink between the GPUs. Only layouts without it, such as one GPU or plain FSDP2, can run on the card, and none has been validated there ([Supported matrix](human-docs/supported-matrix.md)).
-
-You write code and configs in your private copy and launch on a GPU machine: your own, or one from [Modal](human-docs/modal.md) or [HuggingFace Jobs](human-docs/huggingface-jobs.md). The jobs on those two pages run Halo 1.3.0 from the image, not your checkout, so changes you make to Halo's code do not reach them.
-
-Install `whitehalo`, not `halo`: `pip install halo` is an unrelated package. `whitehalo` pulls the Halo image for your GPUs and runs Halo inside it, so nothing is compiled on your machine.
-
-```bash
-pip install whitehalo==1.3.0 # Python 3.12 or newer
-whitehalo doctor             # checks Docker, the NVIDIA driver (R580 or newer), the GPU type and disk
-whitehalo setup              # pulls the image for your GPUs; add --with-vllm for online or environmental GRPO (--with-vllm-inkling2 for Inkling 2)
-cp .env.example .env         # in your private copy: add HF_TOKEN, WHITECIRCLE_API_KEY and your other keys
-whitehalo launch sft examples/sft/qwen3/qwen3-4b-ultrachat-lora.yaml -n 1 -- --report_to=none
-```
-
-`whitehalo setup` pulls the image of its own version and tags it for local use. Pin `whitehalo` to 1.3.0, the release this branch starts from, which pulls `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` or `:hopper-1.3.0`; a later `whitehalo` would pull a later image. Run `whitehalo launch` from the root of your private copy: there it mounts your checkout at `/workspace`, and anywhere else it runs the image's own Halo without your changes. `whitehalo launch --help` lists the options, `--dry-run` prints the container command, and `whitehalo shell` opens a shell in the container. [whitehalo](human-docs/whitehalo.md) and [Installation](human-docs/installation.md) have the details, and [Quickstart](human-docs/quickstart.md) walks through a first run.
-
-## Tracks
-
-A project is one of two kinds, and its track ID names the kind and the model.
-
-| Track IDs | Partner | Model |
+| | Base Ministral 3 14B | Tuned |
 |---|---|---|
-| `opt-gpt-oss`, `ft-gpt-oss` | OpenAI | gpt-oss |
-| `opt-gemma`, `ft-gemma` | Google DeepMind | Gemma |
-| `opt-mistral`, `ft-mistral` | Mistral | Mistral |
-| `opt-inkling`, `ft-inkling` | Thinking Machines | Inkling |
-| `opt-meta`, `ft-meta` | Meta | Muse Glimmer or Muse Spark; Spark trains LoRA at EP8 on one 8× B300 node, for SFT and offline GRPO ([Muse Glimmer](agent-docs/models/muse-glimmer.md), [Muse Spark](agent-docs/models/muse-spark.md)) |
-| `opt-nemotron`, `ft-nemotron` | NVIDIA | Nemotron |
-| `opt-hf`, `ft-hf` | HuggingFace | `opt-hf`: the parts of Halo built on Hugging Face libraries; `ft-hf`: any other model on the Hub |
+| Eval tasks proven equivalent and faster (279, three seeds) | 13.4% | 88.9% |
+| Combinational (200) | 18.3% | 89.5% |
+| Sequential (79) | 0.8% | 87.3% |
+| Blind tasks from a later seed, used for no decision (299) | 7.2% | 89.7% |
+| Development tasks from a later seed (143) | 5.8% | 87.9% |
+| General ability (564 questions: MMLU, GSM8K, HumanEval) | 85.9% | 86.1% |
+| Instruction following (72 requests with a checkable rule) | 96.3% | 95.8% |
+| Tool use (40 requests with function tools) | 92.5% | 92.5% |
 
-- **Optimization (`opt-*`):** make Halo train the track's model faster or with less memory, without changing what it trains. You measure your change against the Halo commit you started from (`base_commit` in the manifest), and we rerun your measurement from a clean checkout. The reference benchmarks in `scripts/benchmarks/reference/` are the tool the judges use for that ([Measuring an optimization](#measuring-an-optimization)); you can use them or bring a benchmark of your own. Submissions are ranked within one category and one GPU type, and the judges also score how small and modular the change is.
-- **Post-training (`ft-*`):** post-train a model with Halo so it gets measurably better at something useful. Your code, data and model have to be public by the final submission. Your training data must not overlap your eval: the judges check for duplicates and test on fresh items.
-
-A model that Halo supports and no partner track names still takes part, in the HuggingFace track. It is compared with other submissions on the same model and the same GPU type when there are other results on that model. Halo's [compatibility matrix](agent-docs/models/README.md#compatibility-matrix) lists the supported families.
-
-A project of either kind can also win a best-use prize from a partner. If your project uses Modal, Baseten, Nebius Token Factory, OpenRouter, Firecrawl, Lovable or White Circle, list them in `partner_tracks` in the manifest (`modal`, `baseten`, `nebius`, `openrouter`, `firecrawl`, `lovable`, `white-circle`) and in the "Platforms used" section of your writeup, with what ran there and how much. A submission that does not use Halo cannot win.
-
-## Measuring an optimization
-
-The reference benchmarks in `scripts/benchmarks/reference/` measure an optimization on fixed workloads called rows. `compare.py run` launches your `base_commit` and your checkout in turn on one node. It judges the speedup at each point against that point's noise and checks that both sides train the same rows to the same losses. [Reference benchmarks](agent-docs/optimization/reference-benchmarks.md) explains how a row is measured and judged, and what a run costs. The kit is optional. The judges use it to rerun and compare submissions, so a row of your track is the shortest way to a result they can check. A change the rows cannot show is measured with a benchmark of your own: commit its code and configs, and describe it in sections 2 and 3 of the manifest.
-
-Pick a row of your track. `compare.py list` prints every row, and each row ID starts with its model:
-
-| Track | Rows |
-|---|---|
-| `opt-gpt-oss` | `gpt-oss-20b-*` |
-| `opt-gemma` | `gemma4-26b-a4b-*` |
-| `opt-mistral` | `mistral-small-4-*` |
-| `opt-nemotron` | `nemotron-3.5-lightning-*` |
-| `opt-inkling` | `inkling2-*` |
-| `opt-meta` | `muse-glimmer-30b-*` and `muse-spark-open-*` |
-| `opt-hf` | `qwen3-*` and `qwen3.5-*` |
-
-A change on a model with no row is measured with a command of your own, as sections 2 and 3 of the manifest describe. So is a change in one of these, which no row measures:
-
-- weight loading, on any model, Muse Spark Open's included;
-- async RL or weight sync on Gemma 4, Inkling 2 or the HuggingFace track's models;
-- the `other` category on Mistral Small 4, Inkling 2, Muse Glimmer 30B or Muse Spark Open;
-- a full fine-tune of Inkling-2-Mini, whose only row is LoRA.
-
-The kit has no row for teacher distillation. A classification or reward row checks the data it trained and that its loss stays finite, so it cannot show that the update is unchanged. The samples-per-second rate of an `rl` row cannot show a small gain yet, while the seconds per sync of a `weight-sync` row compare fairly. The guide's [Limits](agent-docs/optimization/reference-benchmarks.md#limits) give the reasons.
-
-The row's category and method, both in `compare.py list`, set `optimization.category`:
-
-| Row | `optimization.category` |
-|---|---|
-| `step-time`, method `sft` | `sft-step-time` |
-| `step-time`, method `grpo-offline`, on Mistral Small 4, Nemotron 3.5 Lightning, Muse Glimmer 30B or Muse Spark Open | `async-rl` |
-| Any other `step-time` row | `other` |
-| `rl` | `async-rl` |
-| `data-processing`, `tokenization` or `weight-sync` | The same name |
-
-On the Meta track the organizers set async RL to offline GRPO on both models, so the Muse Glimmer 30B row maps to `async-rl` too, although Halo also trains Glimmer online. An online GRPO change on Glimmer is measured with a command of your own.
-
-`compare.py run` refuses a base commit without the kit. If your `base_commit` predates the kit on this branch (`git cat-file -e <base_commit>:scripts/benchmarks/reference/compare.py` fails), merge the branch's tip into your work, write the tip into `base_commit` and commit:
+## Reproduce
 
 ```bash
-git fetch halo competition
-git merge FETCH_HEAD
-git rev-parse FETCH_HEAD   # the new base_commit
+git clone https://github.com/Jag-M/halo && cd halo && git checkout ft-mistral
+bash rtl_timing/eval.sh mistralai/Ministral-3-14B-Instruct-2512-BF16 0     # base: about 14%
+bash rtl_timing/eval.sh JagMaddipatla/ministral3-14b-rtl-timing 0          # tuned: about 89%
+bash rtl_timing/train.sh                                                   # retrain: 36 minutes on a B200
+bash rtl_timing/fresh.sh 4242 200 /tmp/fresh.jsonl                         # 200 new tasks, none used before
 ```
 
-If the merge stops on a conflict in `competition/submission.yaml` or `competition/SUBMISSION.md`, keep your filled-in values and the new comments.
+One GPU and the Halo training image (`public.ecr.aws/whitecircle/halo:blackwell-1.3.0`) is all that is
+required. `eval.sh` installs the prebuilt proof tools, samples the 279 eval items, proof-checks them and
+prints the score. Measured on one B200: 19 minutes for the tuned model and 28 for the base model, whose
+answers are longer. No token is needed, and tools and results go under `~/.cache/rtlbench`, not into the
+repository.
 
-Every time you merge the branch's tip into your work, write that tip into `base_commit` too, and measure again. With the old `base_commit`, the branch's own commits count as your change, and `report` prints no result block while the kit differs from the base's copy.
+`train.sh` reads the training set (3,854 rows) from the HuggingFace dataset and merges the LoRA adapter
+into the base weights, so the result can be scored with `eval.sh`. A task file from `fresh.sh` is scored
+with `RTLBENCH_DATA=/tmp/fresh.jsonl bash rtl_timing/eval.sh <model> 0`.
 
-The two Mistral Small 4 training rows, `mistral-small-4-sft-ep8` and `mistral-small-4-offline-grpo-ep8`, train a bf16 copy of the FP8 release, which you convert once as the guide's [Setup](agent-docs/optimization/reference-benchmarks.md#setup) shows. On one run the download was 242 GB, and the conversion then wrote 222 GiB in 19 minutes on 32 CPU cores with no GPU, so it needs about 450 GiB of free disk. Leave `REF_MISTRAL4_BF16` out of `run.command`, since the directory exists only on your machine.
-
-The two Muse Spark Open rows, `muse-spark-open-sft-lora-ep8` and `muse-spark-open-offline-grpo-ep8`, need 8x B300 and train the public mirror `unsloth/Muse-Spark-Open-816B-A42B`, since the `meta-models` release is gated. Download it once at the pinned revision with `hf download unsloth/Muse-Spark-Open-816B-A42B --revision 49cade7b0c6ed297f0434229ac67eea5f9ae1220`: 1,644 GB, so a rerun of your `run.command` assumes it is already on disk. In our runs one launch of either row took 262 to 280 s, about 58 s of it loading the model on a host that had read the shards before, so four launches, the fewest a rerun makes, take about 19 of its 30 minutes. A load from a cold disk was not timed. The SFT row stops at 4k tokens, because rows of 8,192 tokens ran out of memory on 8x B300.
-
-Two Muse Glimmer 30B rows run long. One launch of `muse-glimmer-30b-offline-grpo-fsdp2` took 7 minutes, so four take 28 of the rerun's 30. One launch of `muse-glimmer-30b-weight-sync-fsdp2` starts a fresh vLLM server, which took 2.5 minutes to report healthy, and trains 20 steps, which took 22 to 41 s each in a shorter run of its recipe, so four launches take more than 30 minutes.
-
-Run the kit inside the Halo image from the root of your checkout, on an idle node, as the guide's [Setup](agent-docs/optimization/reference-benchmarks.md#setup) describes. Use `whitehalo shell --scratch <directory on a large disk> -- <command>`, or set `HALO_SCRATCH` to that directory. Otherwise `whitehalo` mounts scratch only from a local disk other than the one at `/` with more than 20 GB free. Without one, the kit writes inside the container, and its data, downloads and `result.json` are gone when the container exits. The full run of your row is your measurement:
+The checker runs on CPUs alone:
 
 ```bash
-python scripts/benchmarks/reference/compare.py run <row> --base <base_commit>
-python scripts/benchmarks/reference/compare.py report <root>/results/<row>
+cd rtl_timing && ./setup.sh          # prebuilt Yosys, ABC, rIC3 and the Sky130 library into ./tools, about 2 minutes
+python -m pytest -q tests            # 32 tests of the checker
 ```
 
-`run` names the scratch root in its first line and writes `result.json` under `<root>/results/<row>`. Run one `run` or `rl` at a time per scratch root, because two that share a root and a base commit race on the export of the base commit's tree. `report` prints the result table, then the `result:` block for the manifest, which exists only for a run of every point of the row that passed every check.
+## Repository
 
-`run.command` is one `measure` command at one point of your row: `python scripts/benchmarks/reference/compare.py measure <row> --point <seq>x<batch>`, with no `--point` for a data-processing or tokenization row. For a largest-batch point, give the batch that `run` found, which the point's label in the block names. Run the command in a checkout of `base_commit` and in yours, each with its own `--root`: the last line of both starts with `REFERENCE_RESULT` and holds the same `batch_digests_sha256`. An `rl` or `weight-sync` row has no `measure`. `compare.py run <row>` prints the commands that start its rollout server and its launches, `compare.py rl` judges their results, and `run.command` is the trainer's launch line among those commands.
+This is a fork of [whitecircle/halo](https://github.com/whitecircle/halo) at Halo 1.3.0, made for the White
+Circle Halo Competition (December 2026, `ft-mistral` track). The project is in `rtl_timing/` and
+`competition/`. Everything else is Halo, unchanged; its own README is [HALO_README.md](HALO_README.md).
 
-A row runs its own config on both commits, and `compare.py` takes no override. So a change that needs a new config key shows in no row, because the base refuses the key and an edited row config gives no result block. Make such a change the default, or switch it on with a `HALO_` environment variable read through `halo/env.py`. Set the variable for the whole `run`, for example with `whitehalo shell --env HALO_<NAME>=1 -- <command>`, and put it in front of `run.command`. Both sides inherit it, and the base ignores a variable it does not read.
-
-The rest of the manifest comes from the kit's output:
-
-| Field | What goes there |
+| Path | What it is |
 |---|---|
-| `result` | The `result:` block that `report` or `rl` prints, unchanged. A point that does not fit on both sides is named in its `conditions` and left out of its `points`. A data-processing or tokenization row's block has no `seed`, so keep the template's `seed: null` |
-| `artifacts` | `result.json`, copied into your checkout and committed |
-| `run.config` | The row's `config`, as `compare.py show <row>` prints it |
-| `run.gpus` | The row's trainer GPUs from `compare.py list`, plus the rollout server's for an `rl` or `weight-sync` row, which the row's notes name; 1 for a data-processing or tokenization row |
-| `run.hardware` | The GPU type that `gpu_name` in `result.json` names; a data-processing or tokenization row records none, so give the machine's |
-| `run.minutes` | How long `run.command` takes from an empty scratch root and HF cache, the model download and the data build included |
-| `optimization.dataset`, `subset` | The row's `dataset` from `compare.py show <row>`: its `id`, and its `config`, or its `split` where `config` is null |
-| `optimization.dataset_reason` | For a training row: it trains on the data of the recipe it derives from, which FineWeb's raw text cannot replace |
-| `extra.model` | The row's `model` ID from `compare.py show <row>` |
-| `extra.reference_row` | The row ID |
+| `rtl_timing/eval.sh` | Scores a model: one answer per eval task, each proof-checked and timed |
+| `rtl_timing/train.sh` | Retrains the released model with Halo and merges the adapter |
+| `rtl_timing/fresh.sh` | Generates new tasks whose family and parameters were used nowhere in this work |
+| `rtl_timing/setup.sh` | Installs the prebuilt proof and synthesis tools |
+| `rtl_timing/rtlbench/checker.py` | The checker: lint, equivalence proof, critical-path delay |
+| `rtl_timing/rtlbench/families.py`, `generate.py` | The circuit families and the task generator |
+| `rtl_timing/rtlbench/teacher.py`, `distill.py`, `selftrain.py`, `replay.py`, `replay2.py` | Builders of the training data: teacher designs, the model's own proven answers, replay rows |
+| `rtl_timing/rtlbench/general.py`, `behaviour.py`, `closure.py` | General-ability, instruction-following and tool-use checks, and the clock-target results |
+| `rtl_timing/rtlbench/reward.py`, `rollout.py`, `reweight.py`, `wins.py` | The earlier reinforcement-learning runs on gpt-oss-20b |
+| `rtl_timing/train/` | Halo configs for every run (M1 to M5 and the gpt-oss runs) and the Modal jobs that ran them |
+| `rtl_timing/data/` | The 279 eval tasks, the 143 development tasks, and the list of every circuit used |
+| `rtl_timing/tests/test_checker.py` | 32 tests of the checker |
+| `rtl_timing/demo/` | Source of the demo and writeup pages |
+| `competition/` | The competition entry: the manifest, a one-page summary, and the run log (`RTL_TIMING.md`) |
 
-## How your work is recorded
+The training set and the blind set are in the [dataset](https://huggingface.co/datasets/JagMaddipatla/rtl-timing-bench). The [writeup](https://huggingface.co/spaces/JagMaddipatla/rtl-timing-writeup) adds a background
+section for readers new to chip design and the platforms used.
 
-The GitHub App copies every branch you have pushed to your private copy about every 30 minutes, and notes when it first saw each commit. That record shows who had a method first, so push as you go. A commit that sits only on your machine is not recorded.
+## How an answer is judged
 
-The App sends you nothing: no comment, no status, no receipt. Silence after a push is normal.
+Every answer goes through a checker with two jobs:
 
-Three things keep the record complete:
+1. **Prove it is the same circuit.** A formal equivalence checker considers every possible input (as opposed to a sample/fuzzing).
+   For circuits with memory it proves the two designs match on every clock cycle starting from reset.
+2. **Measure whether it is faster.** The original and the rewrite are both synthesized to real gates from
+   an open manufacturing library (SkyWater's Sky130), and the tool reports the delay of the critical path.
 
-- Work on `work`, or on any branch that starts from `competition`.
-- Keep the repository small. A file over 10 MB is left out of the copy, and the files you change should stay under 100 MB together. Link checkpoints and datasets; do not commit them.
-- Keep it to 50 branches at most. Past that, only the 50 with the newest commits are copied.
+An answer counts only if the proof passes and the critical path is at least 2% shorter. The same rule
+decides what goes into the training data, so the model only ever learns from answers that were proven.
 
-## Submit
+A note for readers who do know hardware: what I measure is critical-path delay, the same way for both kinds
+of circuit. For a combinational module it is the longest path from any input to any output. For a clocked
+one it is the longest path between register boundaries (register to register, input to register, register
+to output). A combinational module has no clock and no setup check of its own; its critical path is what
+would limit the clock once it sits between registers. I do not assume a clock period, so the headline score
+is about removing delay, not about passing a particular constraint. The section on clock targets below
+reads the same results the other way.
 
-Your submission is your final code in your public fork, with two files filled in:
+## Benchmark
 
-1. `competition/submission.yaml`, the manifest. The comments in the file say what goes in each field. Add no fields of your own: a key the file does not have makes the whole manifest unreadable. In your final commit, set `final_review: true`; section 7 of the file says which version is judged.
-2. `competition/SUBMISSION.md`, one page that says in words what you did, what you measured and how to reproduce it. It also names the branch of your public fork that holds the final code. To enter several tracks, hand in one branch per track, each with its own manifest and `competition/SUBMISSION.md`.
+I wrote a generator, `rtlbench`, that produces tasks from 14 families of circuits: ten combinational and
+four clocked. Each task is a correct but slow module. Alongside it sits a reference rewrite that the model
+never sees, which tells me how much delay there is to recover; tasks with less than 15% to gain are thrown
+out. I also surveyed families where the open-source tools already find the fast form on their own (adder
+chains, priority encoders and five others) and left those out, because a model cannot improve on them.
 
-Before the cutoff:
+The checker is deliberately hard to fool:
 
-1. Publish your writeup, your public article about the project, on your HuggingFace Space or on Lovable, open without signing in, and put its address in `writeup`. The comment on `writeup` in the manifest lists what it covers.
-2. For a post-training track, make your HuggingFace model and datasets public, with cards that say they are for the White Circle Halo Competition. Post about the project on X with a link to your writeup, and put the post's address in `finetune.post`.
-3. If you skipped the fork at setup, run the setup script again. Then push the branch with your final code and the filled manifest to your public fork (`git push public <branch>`).
+- Clocked circuits go through bounded model checking to find bugs quickly, then k-induction and IC3 for a
+  proof that holds forever, starting from reset. A rewrite may move, add or re-encode registers, or add a
+  stated number of pipeline stages.
+- Combinational circuits are checked with a Yosys miter and ABC's equivalence check.
+- Undefined values are forced to zero on both sides, so a design cannot pass the proof and then synthesize
+  to something faster. Changed ports, latches, combinational loops, black boxes and simulator-only tricks
+  are rejected. Thirty-two tests hold the checker to this, including every cheat I could think of.
 
-Push well before 11:59 PM CET on Dec 10, and push nothing after it, to GitHub or to HuggingFace. The date written in a commit does not count.
+Scoring a model is one command, `bash rtl_timing/eval.sh <model> <seed>`, which runs on one GPU inside the
+Halo training image.
 
-Nothing checks the manifest for you while the competition runs. Read it once more before the cutoff: a misspelled track ID or a field of the wrong type is found only when we judge.
+## Training
 
-## Rules in short
+Everything is supervised fine-tuning with Halo: LoRA at rank 64 on the language model, 16-bit weights,
+three epochs on a B200.
 
-- Keep your private copy private until the results are out, and add only your team as collaborators. A team is one to four accepted participants.
-- No secrets in the repository or its history.
-- Credit other people's published work in `builds_on`. You are scored on what you add.
-- Share code inside your team only. Discussing ideas in public is fine.
-- Found a loophole in a benchmark or a rule? Do not use it. Report it privately to halo@whitecircle.ai.
-- Any attempt to prompt-inject or manipulate the reviewers, human or automated, disqualifies the participant, with no appeal.
-- Public code and a public writeup are conditions for a prize.
+- M1 (70.8%) learned from a teacher. A larger open model, gpt-oss-120b, attempted the 1,055 training
+  tasks with up to two designs per task (proven answers were kept). Ministral has no hidden
+  reasoning channel so each training answer is one line stating the approach followed by the code.
+- M2 (69.8%) was geared towards fixing an artifact. M1 answered every question with a one-line "Approach:" and
+  a terse answer, and lost 4.5 points on arithmetic word problems because it stopped showing its work.
+  Mixing in 287 of the base model's own answers to ordinary questions kept the terse format to this task.
+  General ability reappeared and the timing score held.
+- M3 (85.9%) trained on Ministral's own proven answers. Sampling at three temperatures showed which tasks
+  it solves only some of the time. Those tasks got the most extra attempts, tasks it never solved got a few,
+  and tasks it always solved got none. I also generated 250 new tasks; this round added 16 points.
+- M4 (87.0%) repeated that round starting from M3. The eval set barely moved, but the development set
+  rose from 81.4% to 89.5%.
+- M5 (88.9%) is the model I am releasing. When checking M4, two artifacts were uncovered. When asked for code and nothing
+  else, it still opened with "Approach:", and on some tool calls it made the right call and then fell into
+  repetition. I added 372 more of the base model's own answers to coding requests, tool-calling requests,
+  and requests with an explicit rule. Both artifacts ended up disappearing and the timing score held.
 
-## Coding agents
+The two sampling ideas in M3 come from AlphaNIST (arXiv 2610.13354). Zhang et al. found that it is more fruitful to
+spend experience where success is uncertain, and include starting points that are closer to success + are in distribution.
+A formalized proof provides an analogous signal.
 
-Agents and your own harnesses are welcome. Make your agent read [AGENTS.md](AGENTS.md) first: it checks your setup, asks you to confirm the rules, shows the agent around Halo, keeps the manifest and `competition/SUBMISSION.md` true, and refuses what would disqualify you. [CLAUDE.md](CLAUDE.md) is the rulebook for working in Halo's code.
+| Run | Training rows | Eval (3 seeds) | Development set | General ability |
+|---|---|---|---|---|
+| Base | | 13.4% | 5.8% | 85.9% |
+| M1: teacher's proven designs | 1,682 | 70.8% | 64.3% | 83.2% |
+| M2: plus replay rows | 1,969 | 69.8% | 68.5% | 86.3% |
+| M3: plus one self-training round | 2,982 | 85.9% | 81.4% | 86.3% |
+| M4: plus a second round | 3,482 | 87.0% | 89.5% | 87.2% |
+| M5: plus a second replay set | 3,854 | 88.9% | 87.9% | 86.1% |
 
-Some tracks judge how you worked with agents. Keep your session files: they are your trajectories, and the manifest's `trajectories` field says how to attach them with secrets removed.
+## Model Learnings
 
-## Help
+- **Functional consistency**
+  - The base model changed the circuit's function on 182 of 279 eval tasks. The tuned model does that on about 19, so the circuits maintain functional consistency far more often.
+- **It found a novel solution set**
+  - CRC-style XOR networks were the hardest family for every teacher I tried, and M2 solved none of them on the eval set. But it solved a few training tasks some of the time, and its own solutions shared an interesting technique: write each output bit as a fixed XOR of input bits, and compute which bits with constant functions the tool evaluates up front. Trained on its own approach, it now applies it to polynomials it has never seen, and that family went from 0% to 83%.
+- **Faster designs**
+  - A typical winning answer recovers all of the gain of my hidden reference rewrite, a 1.88x speed-up, and about a quarter of the wins are faster than the reference.
 
-A bug in Halo, or a question about how Halo works, goes in an [issue](https://github.com/whitecircle/halo/issues/new/choose) on `whitecircle/halo`: tick the Halo Competition box at the top, and include the Halo commit, the GPU, the exact command, the config and `<output_dir>/log/run.log`. Questions about the rules go to halo@whitecircle.ai.
+  Some categories had limitations. On the eval set: shift-and-add multipliers (69%) and FIR filters (70%). On the larger blind set, retiming (78%).
 
-## Halo
+## Closing a clock target the original misses
 
-Halo is an open-source framework built by [White Circle](https://whitecircle.com) for training large language and multimodal models: pre-training, SFT, preference optimization and asynchronous multi-turn RL, on one GPU or across nodes. The full README, with the benchmarks and the design, is on [`main`](https://github.com/whitecircle/halo#readme).
+The circuits in question have a clock period to meet, but they miss it. Do the rewrites from post-trained Ministral meet it?
+I give each task a required period that its original cannot meet; as a result, it starts out violating timing, and I can then
+count the answers that are proven equivalent and fit. The actual period is never disclosed to the model.
 
-- **2026-12-01 — Halo 1.3.0.** The release this branch starts from, on Transformers 5.24.1 ([release notes](https://github.com/whitecircle/halo/releases/tag/v1.3.0)).
+| Required clock period | Base | M5 | Reference rewrite fits |
+|---|---|---|---|
+| **Blind set (299)** | | | |
+| 10% tighter than the original achieves | 6.6% | 87.2% | 100% |
+| 25% tighter than the original achieves | 5.9% | 69.0% | 83% |
+| 40% tighter than the original achieves | 5.5% | 52.3% | 59% |
+| Within 5% of the reference rewrite | 5.2% | 57.2% | 100% |
+| **Eval set (279)** | | | |
+| 10% tighter than the original achieves | 12.9% | 86.4% | 100% |
+| 25% tighter than the original achieves | 12.2% | 74.3% | 82% |
+| 40% tighter than the original achieves | 9.3% | 54.8% | 59% |
+| Within 5% of the reference rewrite | 10.5% | 63.1% | 100% |
 
-Documentation: [human-docs/](human-docs/README.md) is the guide for people, and [agent-docs/](agent-docs/README.md) is the detailed reference. Recipes are under [examples/](examples/).
+A circuit that misses its clock by 10% gets fixed about 87% of the time, and one that misses
+by 25% about 70% of the time. The last column is the ceiling. My reference rewrite, roughly what an
+engineer would write, itself fits the 40% target on only 59% of tasks. The periods are set relative to each
+original, and the timing model is the benchmark's as well ( no flip-flop setup time, no wire delay, no input or
+output constraints).
 
-## License
+## Verifying Results
 
-Changes to Halo are under the [Halo License](LICENSE). Code that is separate from Halo, such as your training scripts, data pipelines and evals, is under Apache-2.0. A trained model follows the license of its base model. The [Competition Terms](https://whitecircle.com/halo/competition/terms.md) have the details.
+- Training, eval, development, and blind tasks come from different random seeds, and no two tasks share a
+  family and parameters. Each new batch excludes every task generated before it, and the script that builds
+  a training file stops if a row's task is also an eval or development task.
+- No eval or development answer repeats a training answer.
+- Every score is the mean of three seeds. For the final model on the eval set they were 90.7%, 86.4% and
+  89.6%.
+- The 299 blind tasks were generated after M5 was trained. They give 89.7%, against 7.2% for the base model.
+- Per-family rates were somewhat rough. A family has only 11 to 29 tasks on the eval set, and when I trained
+  a second time with the same data and settings, single families moved by ten points or more while the
+  overall rate held. On the blind set, where the largest families have 40 to 62 tasks, FIR filters score
+  85%, retiming 78% and XOR networks 93%.
+
+## What did not work
+
+I started this project on a different model (gpt-oss-20b) and with a different plan. Some of what I
+attempted first did not yield favorable results. Here is what was tried initially.
+
+- **Reinforcement learning from the same reward.** Two offline GRPO runs were initialized. One run solely changed the length of the answers,
+  while the other taught the model to avoid writing valid Verilog. This resulted in a fall to
+  27.6% against a 50.9% base.
+- **A much stronger tutor.** Frontier models could prove around 83% of the hardest tasks, so I paid for its answers.
+  However, its designs were two to three times longer than the student's and were built from hand-written helper
+  functions. The student attempted to copy this style without proper transfer of skill, resulting in a 3x increase of compilation failures.
+  From that point onwards, a tutor only helps when the student could have also written that answer.
+- **Showing the model a timing report.** Revealing an initial timing report as an input helped neither the student nor the teacher.
+
+gpt-oss-20b, trained the same way through the first stage, reaches 61.9% against a 50.5% base. Those runs
+are in the repository too.
+
+## Third-party material
+
+| What | Version | Use |
+|---|---|---|
+| mistralai/Ministral-3-14B-Instruct-2512-BF16 | Hub release | Base model; its own answers are the replay rows |
+| openai/gpt-oss-120b (through OpenRouter) | | Teacher designs |
+| gpt-6.2-sol (OpenAI) | | 170 tutor designs |
+| OpenAssistant/oasst1 | Apache-2.0 | 400 general prompts for the replay rows |
+| MMLU, GSM8K, HumanEval | test splits | General-ability check only, never trained on |
+| OSS CAD Suite (Yosys, ABC, rIC3) | 2026-12-01 | Proof and synthesis |
+| SkyWater Sky130 high-density library | | Timing |
+| Halo | 1.3.0 | Training |
+
+### What is new and what it builds on
+
+Built on others' work: the base model (Ministral 3 14B), Halo for training, Yosys, ABC and rIC3 for the
+proofs and synthesis, the Sky130 library for timing, teacher answers from gpt-oss-120b and gpt-6.2-sol,
+prompts from oasst1.
+
+New in this project:
+
+- `rtlbench`: a generator of timing tasks in 14 circuit families, each with a hidden reference rewrite, and
+  a checker that turns the open-source tools into one verdict (proven equivalent or not, and how much faster).
+- A training set whose 3,195 Verilog answers were all proven by that checker. 1,513 of them are the model's
+  own, collected by sampling it where it was unsure.
+- The post-trained model, which goes from 13.4% to 88.9% on unseen timing tasks and keeps the base model's general
+  ability.
+
+## Limits and next steps
+
+This is not yet a fully mature tool that can be pointed at an arbitrary design, and for now is limited to the circuit families utilized. The timing is static timing on an open library at the RTL level, with no wire delay, and hold
+timing and physical design are out of scope. Faster designs also can come at the expense of area. And about one answer in nine is
+still not a proven improvement, so the checker has to stay in the loop.
+
+What convinces me that this can go further is that the reward needs no reference answer. Any synthesizable module can be deterministically checked to be functionally equivalent and measurably faster, so the same self training loop could run
+on real open-source hardware instead of generated families. I hope for this to be the next step.

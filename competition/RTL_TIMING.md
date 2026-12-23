@@ -1,7 +1,10 @@
 # rtlbench: a small model that closes timing on RTL, checked by proof and synthesis
 
-The code is in `rtl_timing/`; run every command below from that folder. Datasets and run outputs are not
-in the repository (`rtl_timing/data/` and `rtl_timing/runs/` are ignored); the datasets go to HuggingFace.
+This is the run log, written as the work went. The overview is the README at the repository root.
+
+The code is in `rtl_timing/`; run the commands in this file from that folder (`eval.sh`, `train.sh` and
+`fresh.sh` also run from the repository root). The eval and development tasks are in `rtl_timing/data/`.
+The training and blind sets are in the HuggingFace dataset, and run outputs are not in the repository.
 
 A benchmark and reward function for post-training a small model to rewrite RTL so
 that its critical path is shorter. Built for the Halo competition (post-training track).
